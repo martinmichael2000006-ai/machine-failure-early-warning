@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+*.zip
+*.docx
+data/*.csv
+.DS_Store

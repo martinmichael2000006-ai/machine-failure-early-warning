@@ -1,0 +1,2 @@
+# Optional: only for the rich automatic EDA report (eda_auto.py). Needs Python 3.10-3.13; on 3.14 eda_auto.py writes a simpler report instead.
+ydata-profiling>=4.6
