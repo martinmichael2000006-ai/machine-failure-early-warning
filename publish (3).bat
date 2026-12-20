@@ -29,7 +29,7 @@ def run(args, auth_header=None, check=True):
     cmd = ["git"]
     if auth_header:
         cmd += ["-c", f"http.extraheader={auth_header}"]
-    p = subprocess.run(cmd + args, capture_output=True, text=True)
+    p = subprocess.run(cmd + args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and p.returncode != 0:
         say(f"\nGit command failed: git {' '.join(args)}\n{(p.stderr or p.stdout).strip()}")
         finish(1)
@@ -55,14 +55,14 @@ def stored_tokens():
     """Yield GitHub tokens that are ALREADY saved on this computer (GitHub CLI or Git Credential Manager)."""
     if shutil.which("gh"):
         try:
-            p = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=30)
+            p = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             if p.returncode == 0 and p.stdout.strip():
                 yield p.stdout.strip()
         except Exception:
             pass
     try:  # Git Credential Manager: if nothing is saved, it opens its own GitHub sign-in window (one time)
         p = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=github.com\n\n",
-                           capture_output=True, text=True, timeout=300)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         for line in p.stdout.splitlines():
             if line.startswith("password="):
                 yield line[len("password="):]
@@ -95,6 +95,19 @@ def main():
     if missing:
         say("These files are missing, so the app would not work online:\n  " + "\n  ".join(missing))
         say("\nRun  python eda.py  and  python train.py  first (they create artifacts/ and reports/), then run this again.")
+        finish(1)
+
+    venv_py = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if venv_py.exists() and not os.environ.get("PUBLISH_REEXEC") and Path(sys.executable).resolve() != venv_py.resolve():
+        say("Using the project's own Python environment (.venv), the one that trained the model...\n")
+        os.environ["PUBLISH_REEXEC"] = "1"
+        sys.exit(subprocess.run([str(venv_py), "-x", str(Path(__file__).resolve())]).returncode)
+    try:  # the saved model must load with the scikit-learn version we are about to pin for Streamlit Cloud
+        import joblib
+        joblib.load(ROOT / "artifacts" / "model.joblib")
+    except Exception as e:
+        say(f"The saved model cannot be loaded with the scikit-learn installed here ({e.__class__.__name__}).")
+        say("Run run.bat once (it retrains the model for this computer), then run publish.bat again.")
         finish(1)
 
     if DRY:
